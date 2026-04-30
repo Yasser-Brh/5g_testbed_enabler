@@ -1,36 +1,15 @@
-# NexSlice: Towards an Open and Reproducible Network Slicing Testbed for 5G and Beyond
+# 5G Testbed - Enabler platform for the exploration of 5G in military scenarios
 
-<div align="center">
-    <img src="fig/aidyf2n.png" alt="AIDY-F2N">
-</div>
-
-## Citation
-This work has been accepted as a demo paper at The 27th International Conference on Modeling, Analysis and Simulation of Wireless and Mobile Systems (MSWiM 2025), Barcelona, Spain, October 27th – 31st, 2025
-
-If you use NexSlice in your research or experiments, please cite our paper once it is published in IEEE (The official DOI and link will be added here upon publication).
-
-## Overview
-
-**NexSlice** is a modular, open-source testbed for 5G core network slicing built natively on Kubernetes. It supports scalable slice instantiation using open-source components such as **OpenAirInterface (OAI)** and **UERANSIM**, and integrates both monolithic and disaggregated RANs.
-
-
-
-This repository contains Helm charts and deployment scripts for:
-- OAI 5G SA Core
-- OAI disaggregated CU/DU RAN with NR-UEs
-- UERANSIM simulator for gNBs and UEs
-- Monitoring via **Prometheus**, **Grafana**, and **Lens**
-
-Slicing is implemented by mapping UEs to unique **S-NSSAI** identifiers (SST, SD), with dedicated SMF/UPF instances per slice and shared AMF/NSSF/AUSF/UDM/UDR. This setup enables reproducible experiments across isolated, service-tailored network slices (eMBB, URLLC, etc.).
-
-![Slicing](fig/NexSlice.png)
 
 ## Table of Contents
 
 - [Build a K3s cluster](#build-a-k3s-cluster)
 - [Tools Setup](#tools-setup)
-- [OAI 5G SA Core Deployment](#oai-5g-sa-core-deployment)
-- [5G RANs Deployments](#ueransim)
+- [Scenario1](#scenario1)
+- [Scenario2](#scenario2)
+- [IAB](#iab)
+- [Sidelink](#sidelink)
+- [DSS](#dss)
 - [Monitoring](#monitoring)
 - [Tests](#generate-traffic-using-iperf3)
 - [Clean the cluster](#clean-the-cluster)
@@ -97,34 +76,16 @@ Helm provides a straightforward way to define, install, and upgrade complex Kube
 helm plugin install https://github.com/ThalesGroup/helm-spray
 ```
 Helm Spray is a Helm plugin that simplifies the deployment of Kubernetes applications using Helm charts. Helm is a package manager for Kubernetes that allows you to define, install, and manage applications as reusable units called charts. Helm Spray extends Helm's functionality by providing additional features and capabilities for managing the lifecycle of complex deployments. The command helm plugin install installs the Helm Spray plugin, enabling you to use its functionalities alongside Helm.
-
-3. Clone Multus GitHub repository:
-```bash[language=bash]
-git clone https://github.com/k8snetworkplumbingwg/multus-cni.git
-```
-  - Apply a daemonset which installs Multus using kubectl. Apply the daemonset YAML file:
-    ```bash[language=bash]
-    sudo k3s kubectl apply -f multus-cni/deployments/multus-daemonset-thick.yml
     ```
-4. Create nexslice namespace using the below command: 
+3. Create nexslice namespace using the below command: 
     ```bash[language=bash]
     sudo k3s kubectl create namespace nexslice
     ```
 
-5. Clone this repository:
-```bash[language=bash]
-git clone -b k3s https://github.com/AIDY-F2N/NexSlice.git
-cd NexSlice/
-```
-
-6. Install Metrics Server:
-To enable auto-scaling features like HPA (Horizontal Pod Autoscaler), deploy the Kubernetes metrics server:
-```bash[language=bash]
-sudo k3s kubectl apply -f metricserver.yaml
-```
 
 
-# OAI 5G SA Core Deployment
+# Deployment1 
+enter to deployment1  folder, monolithic gnb
 1. Open a terminal inside the folder "NexSlice" and run the following commands to deploy the 5g core:
 ```bash[language=bash]
 helm dependency update 5g_core/oai-5g-advance/
@@ -141,95 +102,153 @@ sudo k3s kubectl get pods -n nexslice
     <img src="fig/5gc.png" alt="AIDY-F2N">
 </div>
 
-
-# Radio Access Networks (RANs)
-NexSlice supports the deployment of two types of 5G RANs: the disaggregated OpenAirInterface (OAI) RAN and the simulated UERANSIM RAN. These deployments allow testing slicing capabilities in both realistic and emulated environments.
-
-## OAI Disaggregated 5G RAN
-This setup launches the OAI RAN components—CU-CP, CU-UP, and DU—with support for SST-based slicing (e.g., SST 1–3). It also deploys multiple OAI NR-UEs, each assigned to a specific slice. 
-
-Deploy the components ONE AT A TIME, waiting a few seconds between each step to allow proper initialization.
-
+2. Run monolothic oai-gnb
 ```bash[language=bash]
-helm install cucp 5g_ran/dis_ran_gnb1/oai-cu-cp/ -n nexslice
-helm install cuup 5g_ran/dis_ran_gnb1/oai-cu-up -n nexslice
-helm install du 5g_ran/dis_ran_gnb1/oai-du -n nexslice
-
-helm install nrue1 5g_ran/oai-nr-ue1 -n nexslice 
-helm install nrue2 5g_ran/oai-nr-ue2 -n nexslice
-
-sudo k3s kubectl get pods -n nexslice | grep -E 'cu-cp|cu-up|du|nr-ue'
+helm install gnb oai-gnb/ -n nexslice
 ```
 
-You can verify that NR-UEs received an IP address using:
+3. Run oai-nrue
+```bash[language=bash]
+helm install nrue oai-nr-ue1/ -n nexslice
+```
+4. You can verify amf logs, to see gnb and ue connection
+
+```bash[language=bash]
+sudo k3s kubectl logs <oai-amf-pod> -n nexslice
+```
+
+5. You can verify that NR-UEs received an IP address using:
 
 ```bash[language=bash]
 sudo k3s kubectl exec -it -n nexslice -c nr-ue $(sudo k3s kubectl get pods -n nexslice | grep oai-nr-ue | awk '{print $1}') -- ifconfig oaitun_ue1 |grep -E '(^|\s)inet($|\s)' | awk {'print $2'}
-sudo k3s kubectl exec -it -n nexslice -c nr-ue $(sudo k3s kubectl get pods -n nexslice | grep oai-nr-ue2 | awk '{print $1}') -- ifconfig oaitun_ue1 |grep -E '(^|\s)inet($|\s)' | awk {'print $2'}
 ```
-To confirm successful connection to the Internet:
+6. To confirm successful connection to the Internet:
 
 ```bash[language=bash]
 sudo k3s kubectl exec -it -n nexslice -c nr-ue $(sudo k3s kubectl get pods -n nexslice | grep oai-nr-ue | awk '{print $1}') -- ping -I oaitun_ue1 -c4 google.fr
-sudo k3s kubectl exec -it -n nexslice -c nr-ue $(sudo k3s kubectl get pods -n nexslice | grep oai-nr-ue2 | awk '{print $1}') -- ping -I oaitun_ue1 -c4 google.fr
+```
+
+# Deployment2
+enter to deployment2 folder, CU-DU split
+1. Open a terminal inside the folder "NexSlice" and run the following commands to deploy the 5g core:
+```bash[language=bash]
+helm dependency update 5g_core/oai-5g-advance/
+helm install 5gc 5g_core/oai-5g-advance/ -n nexslice
+```
+These commands update chart dependencies and deploy the full OAI 5G SA Core into your cluster.
+
+To confirm the deployment status of the core components:
+```bash[language=bash]
+sudo k3s kubectl get pods -n nexslice 
 ```
 
 <div align="center">
-    <img src="fig/dis-ran.png" alt="OAI-RAN">
+    <img src="fig/5gc.png" alt="AIDY-F2N">
 </div>
 
-## UERANSIM Deployment
+2. Run oai-cu
+```bash[language=bash]
+helm install cu oai-cu/ -n nexslice
+```
 
-UERANSIM (User Equipment and RAN Simulator) is an open-source 5G simulator that emulates both the gNB and UE functionalities. It enables testing mobility, session setup, slicing behavior, and QoS in a lightweight environment.
+3. Run oai-du
+```bash[language=bash]
+helm install du oai-du/ -n nexslice
+```
 
-Deploy the components ONE AT A TIME, waiting a few seconds between each step to allow proper initialization.
+4. Run oai-nrue
+```bash[language=bash]
+helm install nrue oai-nr-ue1/ -n nexslice
+```
+
+5. You can verify amf logs, to see gnb and ue connection
 
 ```bash[language=bash]
-helm install ueransim-gnb 5g_ran/ueransim-gnb2/ -n nexslice
-
-helm install ueransim-ue1 5g_ran/ueransim-ue1/ -n nexslice
-helm install ueransim-ue2 5g_ran/ueransim-ue2/ -n nexslice
-helm install ueransim-ue3 5g_ran/ueransim-ue3/ -n nexslice
+sudo k3s kubectl logs <oai-amf-pod> -n nexslice
 ```
 
-Check running pods:
+6. You can verify that NR-UEs received an IP address using:
 
 ```bash[language=bash]
-sudo k3s kubectl get pods -n nexslice | grep ueransim
-sudo k3s kubectl logs -n nexslice <ueransim-gnb name> 
+sudo k3s kubectl exec -it -n nexslice -c nr-ue $(sudo k3s kubectl get pods -n nexslice | grep oai-nr-ue | awk '{print $1}') -- ifconfig oaitun_ue1 |grep -E '(^|\s)inet($|\s)' | awk {'print $2'}
 ```
-<div align="center">
-    <img src="fig/ueransim.png" alt="OAI-RAN">
-</div>
-
-View logs:
+7. To confirm successful connection to the Internet:
 
 ```bash[language=bash]
-sudo k3s kubectl logs -n nexslice <ueransim-ue name>
+sudo k3s kubectl exec -it -n nexslice -c nr-ue $(sudo k3s kubectl get pods -n nexslice | grep oai-nr-ue | awk '{print $1}') -- ping -I oaitun_ue1 -c4 google.fr
 ```
-<div align="center">
-    <img src="fig/ueransim2.png" alt="OAI-RAN">
-</div>
-The same command can be used to test other UEs
 
-Test data session by pinging from a UE:
+# IAB
+enter to IAB folder
+1. Open a terminal inside the folder "NexSlice" and run the following commands to deploy the 5g core:
+```bash[language=bash]
+helm dependency update 5g_core/oai-5g-advance/
+helm install 5gc 5g_core/oai-5g-advance/ -n nexslice
+```
+These commands update chart dependencies and deploy the full OAI 5G SA Core into your cluster.
+
+To confirm the deployment status of the core components:
+```bash[language=bash]
+sudo k3s kubectl get pods -n nexslice 
+```
+
+<div align="center">
+    <img src="fig/5gc.png" alt="AIDY-F2N">
+</div>
+
+2. Run oai-cu
+```bash[language=bash]
+helm install cu oai-cu/ -n nexslice
+```
+
+3. Run oai-du
+```bash[language=bash]
+helm install du oai-du/ -n nexslice
+```
+
+4. Run oai-nrue
+```bash[language=bash]
+helm install nrue oai-nr-ue1/ -n nexslice
+```
+
+5. Run oai-du2
+```bash[language=bash]
+helm install du2 oai-du2/ -n nexslice
+```
+
+6. Run oai-nrue2
+```bash[language=bash]
+helm install nrue2 oai-nr-ue2/ -n nexslice
+```
+
+7. You can verify amf logs, to see gnb and ue connection
 
 ```bash[language=bash]
-sudo k3s kubectl exec -it -n nexslice <ueransim-ue name> -- ping -c 3 -I uesimtun0 google.com
+sudo k3s kubectl logs <oai-amf-pod> -n nexslice
 ```
 
-<div align="center">
-    <img src="fig/ueransim3.png" alt="OAI-RAN">
-</div>
-The same command can be used to test other UEs
+8. You can verify that NR-UEs received an IP address using:
 
-## SST-Based Slicing
+```bash[language=bash]
+sudo k3s kubectl exec -it -n nexslice -c nr-ue $(sudo k3s kubectl get pods -n nexslice | grep oai-nr-ue | awk '{print $1}') -- ifconfig oaitun_ue1 |grep -E '(^|\s)inet($|\s)' | awk {'print $2'}
+```
+9. To confirm successful connection to the Internet:
 
-UEs connect to different slices based on their selected SSTs, each receiving an IP from a distinct subnet linked to a specific DNN.
+```bash[language=bash]
+sudo k3s kubectl exec -it -n nexslice -c nr-ue $(sudo k3s kubectl get pods -n nexslice | grep oai-nr-ue | awk '{print $1}') -- ping -I oaitun_ue1 -c4 google.fr
+```
 
-<div align="center">
-    <img src="fig/slicing.png" alt="OAI-RAN">
-</div>
+10. Tests de métriques
+```bash[language=bash]
+sudo k3s kubectl exec -it -n nexslice -c nr-ue $(sudo k3s kubectl get pods -n nexslice | grep oai-nr-ue | awk '{print $1}') -- ping -I oaitun_ue1 -c20 google.fr
+
+kubectl exec -n nexslice oai-nr-ue-685db5897b-nvbfp -- iperf3 -c 10.42.0.32 -B 12.1.1.2 -p 5206 -t 60 #iperf test
+```
+
+
+# Sidelink
+
+# DSS
 
 # Monitoring
 To enable observability of the system, NexSlice integrates Prometheus for metrics collection and Grafana for real-time visualization of the cluster, network slices, and VNF behavior.
@@ -278,53 +297,6 @@ Once your cluster is ready, use Lens — a powerful Kubernetes IDE — to manage
     <img src="fig/ui.png" alt="Lens">
 </div>
 
-# Advanced Tests: Scaling UEs and Measuring Throughput
-NexSlice enables large-scale experimentation with slicing and traffic generation using UERANSIM. Below we describe how to deploy and test 100 simultaneous UEs.
-
-1. If UERANSIM gNB or UEs are already running, uninstall them:
-```bash[language=bash]
-helm ls -n nexslice
-helm uninstall -n nexslice <ueransim-gnb> <ueransim-ue1> ...
-```
-
-2. Here's a simple way to deploy a large number of UEs. Enable UE creation and set the number of UEs to 100:
-
-```bash[language=bash]
-helm install ueransim-gnb 5g_ran/ueransim-gnb2/ -n nexslice \
-  --set ues.enabled=true \
-  --set ues.count=100 
-```
-
-This will create two pods: one containing the ueransim-gnb, and the other hosting all the UEs.
-```bash[language=bash]
-sudo k3s kubectl get pods -n nexslice | grep ueransim
-```
-
-<div align="center">
-    <img src="fig/100ues.png" alt="AIDY-F2N">
-</div>
-
-You can verify the deployment either by checking the logs of ueransim-gnb or by accessing the UE pod to view the interfaces from uesimtun0 to uesimtun99. Each should have an IP address and be able to ping:
-
-```bash[language=bash]
-sudo k3s kubectl logs -n nexslice <ueransim-gnb-pod-name>
-sudo k3s kubectl exec -n nexslice <ueransim-ues-pod-name> -- ip a
-sudo k3s kubectl exec -n nexslice <ueransim-ues-pod-name> -- ping -c 4 -I uesimtun0 google.com
-```
-
-<div align="center">
-    <img src="fig/100ues_test.png" alt="AIDY-F2N">
-</div>
-
-## Ping Traffic Test
-
-Use the provided script to send ping requests from each UE:
-
-```bash[language=bash]
-chmod +x tests/ping.sh
-./tests/ping.sh 
-```
-All UEs will attempt to ping a target (e.g., google.com) from their respective virtual interfaces.
 
 ## iPerf3 Throughput Test
 
@@ -335,24 +307,6 @@ sudo k3s kubectl run iperf3 --image=maitaba/iperf3:latest
 
 iperf3 pod acts as server which is listening to 100 ports from 5201 to 5301. By default, the iPerf3 server will listen to all active interfaces of the host for new connections. 
 
-
-2.  Run the following script, UEs will act as clients to connect with the server (at most 100) and connect to an iperf3 server during 60 seconds.
-```bash[language=bash]
-chmod +x tests/iperf.sh
-./tests/iperf.sh 
-```
-
-<div align="center">
-    <img src="fig/iperf3.png" alt="AIDY-F2N">
-</div>
-
-Traffic generated via iPerf3 triggers UPF autoscaling, observable through Grafana dashboards, Lens UI, and the `kubectl` CLI.
-```bash[language=bash]
-sudo k3s kubectl get hpa -A
-```
-<div align="center">
-    <img src="fig/hpa.png" alt="OAI-RAN">
-</div>
 
 # Clean the cluster
 To remove resources (pods, deployments, Helm charts, etc.), you can proceed as follows:
